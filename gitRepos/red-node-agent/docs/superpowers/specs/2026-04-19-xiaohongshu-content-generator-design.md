@@ -306,37 +306,29 @@ PUT    /api/memory/preferences      # 更新用户偏好
 
 ## 7. 工具集设计
 
-### 7.1 预留扩展点
-```python
-# 当前工具
-tools = [
-    "xiaohongshu_search",   # 小红书搜索
-    "html_generator",      # HTML 生成
-    "llm_analyzer",        # LLM 内容分析
-]
+### 7.1 工具列表
 
-# 未来扩展
-future_tools = [
-    "weibo_search",        # 微博搜索
-    "zhihu_search",        # 知乎搜索
-    "xiaohongshu_poster",  # 小红书发帖
-]
-```
+| 工具 | 说明 |
+|------|------|
+| `xiaohongshu_search` | 小红书搜索 |
+| `html_generator` | HTML 生成 |
+| `llm_analyzer` | LLM 内容分析 |
 
-### 7.2 平台适配预留
-```python
-# 平台配置
-platforms = {
-    "xiaohongshu": {
-        "enabled": True,
-        "api": "xiaohongshu-cli",
-    },
-    "weibo": {
-        "enabled": False,
-        "api": "future",
-    }
-}
-```
+### 7.2 未来扩展工具
+
+| 工具 | 说明 |
+|------|------|
+| `weibo_search` | 微博搜索 |
+| `zhihu_search` | 知乎搜索 |
+| `xiaohongshu_poster` | 小红书发帖 |
+
+### 7.3 平台配置
+
+| 平台 | 状态 | API |
+|------|------|-----|
+| 小红书 | 已支持 | xiaohongshu-cli |
+| 微博 | 待扩展 | - |
+| 知乎 | 待扩展 | - |
 
 ---
 
@@ -348,202 +340,33 @@ Skill 系统让 Agent 可以通过声明式的方式扩展功能。每个 Skill 
 
 ### 7B.2 Skill 结构
 
-```python
-# backend/agent/skills/skill.py
-from dataclasses import dataclass, field
-from typing import Callable, Any
-from datetime import datetime
+| 字段 | 说明 |
+|------|------|
+| `name` | Skill 唯一标识，如 "html_style_creator" |
+| `description` | Skill 功能描述 |
+| `triggers` | 触发词列表，如 ["创建 HTML", "生成页面", "科技感"] |
+| `execute` | 执行函数 |
+| `parameters` | 参数定义 |
 
-@dataclass
-class Skill:
-    name: str                           # "html_style_creator"
-    description: str                    # "创建特定风格的 HTML 页面"
-    triggers: list[str]                # ["创建 HTML", "生成页面", "科技感"]
-    execute: Callable[..., Any]         # 执行函数
-    parameters: dict | None = None      # 参数定义
-    created_at: datetime = field(default_factory=datetime.now)
+### 7B.3 Skill 注册与匹配
 
-@dataclass
-class SkillResult:
-    success: bool
-    data: Any = None
-    error: str | None = None
-    skill_name: str
-```
+- SkillRegistry 维护所有已注册的 Skills
+- Agent 处理用户输入时，根据 triggers 匹配最合适的 Skill
+- 匹配成功则执行该 Skill，否则走默认 Agent 流程
 
-### 7B.3 Skill 注册表
-
-```python
-# backend/agent/skills/registry.py
-class SkillRegistry:
-    def __init__(self):
-        self._skills: dict[str, Skill] = {}
-
-    def register(self, skill: Skill):
-        """注册一个 Skill"""
-        self._skills[skill.name] = skill
-
-    def unregister(self, name: str):
-        """注销一个 Skill"""
-        self._skills.pop(name, None)
-
-    def find_skill(self, intent: str) -> Skill | None:
-        """根据用户意图找到匹配的 Skill"""
-        intent_lower = intent.lower()
-        for skill in self._skills.values():
-            if any(trigger.lower() in intent_lower for trigger in skill.triggers):
-                return skill
-        return None
-
-    def list_skills(self) -> list[Skill]:
-        """列出所有已注册的 Skills"""
-        return list(self._skills.values())
-```
-
-### 7B.4 内置 Skill 示例
+### 7B.4 内置 Skill
 
 #### HTML Style Creator Skill
 
-```python
-# backend/agent/skills/implementations/html_style_creator.py
+支持创建不同风格的 HTML 页面：
 
-STYLE_PRESETS = {
-    "科技感": {
-        "primary_color": "#00D4FF",
-        "secondary_color": "#0A0E27",
-        "font_family": "SF Pro Display, sans-serif",
-        "accent": "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-    },
-    "简约风": {
-        "primary_color": "#333333",
-        "secondary_color": "#F8F9FA",
-        "font_family": "Georgia, serif",
-        "accent": "none",
-    },
-    "活泼风": {
-        "primary_color": "#FF6B6B",
-        "secondary_color": "#FFF9E6",
-        "font_family": "Nunito, sans-serif",
-        "accent": "linear-gradient(135deg, #f093fb 0%, #f5576c 100%)",
-    },
-}
+| 风格 | 说明 |
+|------|------|
+| 科技感 | 深色主题，适合技术博客 |
+| 简约风 | 简洁清晰，适合日常分享 |
+| 活泼风 | 明快色彩，适合热点内容 |
 
-def create_html_style_skill() -> Skill:
-    def execute(style: str, content: str, **kwargs) -> SkillResult:
-        try:
-            if style not in STYLE_PRESETS:
-                return SkillResult(
-                    success=False,
-                    error=f"未知的风格: {style}。可用风格: {list(STYLE_PRESETS.keys())}",
-                    skill_name="html_style_creator"
-                )
-
-            preset = STYLE_PRESETS[style]
-            html = generate_styled_html(content, preset)
-            return SkillResult(
-                success=True,
-                data={"html": html, "style": style},
-                skill_name="html_style_creator"
-            )
-        except Exception as e:
-            return SkillResult(
-                success=False,
-                error=str(e),
-                skill_name="html_style_creator"
-            )
-
-    return Skill(
-        name="html_style_creator",
-        description="创建特定风格的 HTML 页面",
-        triggers=["创建 HTML", "生成页面", "风格", "html"],
-        execute=execute,
-        parameters={
-            "style": "string",      # 必填：科技感/简约风/活泼风
-            "content": "string",    # 必填：页面内容
-        }
-    )
-```
-
-### 7B.5 Skill 与 Agent 的集成
-
-```python
-# backend/agent/core.py
-
-class Agent:
-    def __init__(self):
-        self.skill_registry = SkillRegistry()
-        self._register_builtin_skills()
-
-    def _register_builtin_skills(self):
-        from .skills.implementations.html_style_creator import create_html_style_skill
-        self.skill_registry.register(create_html_style_skill())
-
-    async def process(self, user_input: str) -> str:
-        # 1. 检查是否有匹配的 Skill
-        skill = self.skill_registry.find_skill(user_input)
-
-        if skill:
-            # 使用 Skill 执行
-            params = self._extract_parameters(user_input, skill.parameters)
-            result = skill.execute(**params)
-
-            if result.success:
-                return self._format_skill_result(result)
-            else:
-                return f"执行失败: {result.error}"
-
-        # 2. 没有 Skill，使用默认 Agent 流程
-        return await self._default_flow(user_input)
-```
-
-### 7B.6 Skill API 扩展
-
-```python
-# backend/routers/skills.py
-
-@router.get("/api/skills")
-def list_skills():
-    """获取所有可用的 Skills"""
-    skills = agent.skill_registry.list_skills()
-    return {
-        "skills": [
-            {
-                "name": s.name,
-                "description": s.description,
-                "triggers": s.triggers,
-                "parameters": s.parameters
-            }
-            for s in skills
-        ]
-    }
-
-@router.post("/api/skills/{skill_name}/execute")
-def execute_skill(skill_name: str, params: dict):
-    """手动执行指定的 Skill"""
-    skill = agent.skill_registry._skills.get(skill_name)
-    if not skill:
-        raise HTTPException(status_code=404, detail="Skill not found")
-
-    result = skill.execute(**params)
-    return result
-```
-
-### 7B.7 Skill 存储
-
-```json
-// data/skills.json - 可选的 Skill 配置存储
-{
-  "enabled_skills": ["html_style_creator", "trend_analyzer"],
-  "custom_styles": {
-    "我的风格": {
-      "primary_color": "#xxx",
-      "secondary_color": "#xxx"
-    }
-  }
-}
-```
-
-### 7B.8 未来可扩展的 Skill
+### 7B.5 未来可扩展的 Skill
 
 | Skill | 描述 | 触发词 |
 |-------|------|--------|
@@ -552,6 +375,18 @@ def execute_skill(skill_name: str, params: dict):
 | `platform_adapter` | 平台适配 | "适配微博", "发布到" |
 | `sentiment_analyzer` | 情感分析 | "情感分析", "评论区" |
 | `keyword_extractor` | 关键词提取 | "提取关键词" |
+
+### 7B.6 Skill 存储
+
+```json
+// data/skills.json
+{
+  "enabled_skills": ["html_style_creator", "trend_analyzer"],
+  "custom_styles": {
+    "我的风格": { "primary_color": "#xxx", "secondary_color": "#xxx" }
+  }
+}
+```
 
 ---
 
