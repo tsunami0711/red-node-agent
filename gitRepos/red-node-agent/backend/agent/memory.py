@@ -1,7 +1,10 @@
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 from backend.services.storage import JSONStorage
+
+logger = logging.getLogger(__name__)
 
 @dataclass
 class UserPreferences:
@@ -12,6 +15,7 @@ class UserPreferences:
 
 class Memory:
     def __init__(self):
+        logger.info("[Memory] Initializing Memory module")
         self.prefs_storage = JSONStorage("data/memory/user_preferences.json")
         self.history_storage = JSONStorage("data/memory/session_history.json")
 
@@ -23,9 +27,11 @@ class Memory:
             "feedback_history": prefs.feedback_history
         }
         self.prefs_storage.save(data)
+        logger.info("[Memory] User preferences saved")
 
     def load_preferences(self) -> UserPreferences:
         data = self.prefs_storage.load(default={})
+        logger.debug("[Memory] User preferences loaded")
         return UserPreferences(
             writing_style=data.get("writing_style", ""),
             preferred_length=data.get("preferred_length", ""),
@@ -37,6 +43,9 @@ class Memory:
         history = self.history_storage.load(default=[])
         history.append({"role": role, "content": content, "timestamp": datetime.now().isoformat()})
         self.history_storage.save(history)
+        logger.debug(f"[Memory] Added to history: role={role}")
 
     def get_history(self, limit: int = 50) -> list:
-        return self.history_storage.load(default=[])[-limit:]
+        history = self.history_storage.load(default=[])[-limit:]
+        logger.debug(f"[Memory] Retrieved {len(history)} history items")
+        return history

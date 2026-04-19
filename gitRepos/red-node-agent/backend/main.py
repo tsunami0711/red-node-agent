@@ -1,5 +1,7 @@
 import logging
+from pathlib import Path
 from contextlib import asynccontextmanager
+from datetime import datetime
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from backend.routers import chat
@@ -7,9 +9,25 @@ from backend.agent.core import Agent
 from backend.agent.skills.registry import SkillRegistry
 from backend.services.scheduler import Scheduler
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
+# Create logs directory
+logs_dir = Path(__file__).parent.parent / "logs"
+logs_dir.mkdir(exist_ok=True)
+
+# Log file with timestamp
+log_file = logs_dir / f"{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
+
+# Configure logging with more detailed format
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+    handlers=[
+        logging.StreamHandler(),
+        logging.FileHandler(log_file, encoding="utf-8")
+    ]
+)
 logger = logging.getLogger(__name__)
+logger.info(f"Log file: {log_file}")
 
 # Initialize Scheduler
 scheduler = Scheduler()

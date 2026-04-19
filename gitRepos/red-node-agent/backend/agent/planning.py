@@ -1,6 +1,9 @@
+import logging
 from dataclasses import dataclass, field
 from typing import Literal
 import re
+
+logger = logging.getLogger(__name__)
 
 IntentType = Literal["tech_blog", "hot_topics", "keyword_management", "unknown"]
 
@@ -20,18 +23,23 @@ class Plan:
 class PlanGenerator:
     def recognize_intent(self, user_input: str) -> Intent:
         user_lower = user_input.lower()
+        logger.debug(f"[PlanGenerator] Recognizing intent from: {user_input[:50]}")
 
         # Check tech_blog first - more specific intent with analysis keywords
         if any(kw in user_lower for kw in ["分析", "技术", "博客", "生成"]):
             keyword = self._extract_keyword(user_input)
+            logger.debug(f"[PlanGenerator] Detected tech_blog intent, keyword: {keyword}")
             return Intent(type="tech_blog", keyword=keyword, raw_input=user_input)
 
         if any(kw in user_lower for kw in ["热点", "热门", "趋势", "话题"]):
+            logger.debug("[PlanGenerator] Detected hot_topics intent")
             return Intent(type="hot_topics", raw_input=user_input)
 
         if any(kw in user_lower for kw in ["关键词", "添加", "删除", "管理"]):
+            logger.debug("[PlanGenerator] Detected keyword_management intent")
             return Intent(type="keyword_management", raw_input=user_input)
 
+        logger.debug("[PlanGenerator] Could not recognize intent")
         return Intent(type="unknown", raw_input=user_input)
 
     def _extract_keyword(self, text: str) -> str | None:
